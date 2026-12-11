@@ -11,8 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -69,10 +73,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TimerDurationOverride.read(intent)
         enableEdgeToEdge()
         setContent {
             val timer by store.timer.collectAsStateWithLifecycle()
-            MaterialTheme(colorScheme = kitchenColors) {
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkKitchenColors else lightKitchenColors) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     TimerScreen(
                         timer = timer,
@@ -93,6 +98,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        TimerDurationOverride.read(intent)
+    }
+
     override fun onResume() {
         super.onResume()
         TimerService.restore(this)
@@ -110,7 +121,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val kitchenColors = lightColorScheme(
+private val lightKitchenColors = lightColorScheme(
     primary = Color(0xFF845000),
     onPrimary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFFFDF9E),
@@ -122,6 +133,20 @@ private val kitchenColors = lightColorScheme(
     surfaceVariant = Color(0xFFF5E9D7),
     onSurfaceVariant = Color(0xFF5E4B36),
     outline = Color(0xFF8A7359),
+)
+
+private val darkKitchenColors = darkColorScheme(
+    primary = Color(0xFFFFCB77),
+    onPrimary = Color(0xFF432700),
+    secondaryContainer = Color(0xFF563818),
+    onSecondaryContainer = Color(0xFFFFDDAF),
+    background = Color(0xFF201911),
+    onBackground = Color(0xFFF5E9D7),
+    surface = Color(0xFF261E14),
+    onSurface = Color(0xFFF5E9D7),
+    surfaceVariant = Color(0xFF382A1D),
+    onSurfaceVariant = Color(0xFFE0CBB2),
+    outline = Color(0xFFAA937C),
 )
 
 @Composable
@@ -169,30 +194,7 @@ private fun TimerScreen(
                 }
             }
             if (timer == null) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.choose_doneness), style = MaterialTheme.typography.titleMedium)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Preset.entries.forEach { choice ->
-                            FilterChip(
-                                modifier = Modifier.weight(1f),
-                                selected = choice == preset,
-                                onClick = { preset = choice },
-                                label = {
-                                    Column(Modifier.padding(vertical = 7.dp)) {
-                                        Text(
-                                            stringResource(choice.label()),
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        Text(
-                                            stringResource(R.string.minutes, choice.seconds / 60),
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
+                PresetPicker(preset) { preset = it }
             }
 
             Countdown(timer, preset)
@@ -245,6 +247,56 @@ private fun TimerScreen(
 }
 
 @Composable
+private fun PresetPicker(preset: Preset, select: (Preset) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.choose_doneness), style = MaterialTheme.typography.titleMedium)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.3f) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Preset.entries.forEach { choice ->
+                        PresetChip(choice, preset == choice, { select(choice) }, Modifier.fillMaxWidth(), stacked = true)
+                    }
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Preset.entries.forEach { choice ->
+                        PresetChip(choice, preset == choice, { select(choice) }, Modifier.weight(1f), stacked = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetChip(choice: Preset, selected: Boolean, onClick: () -> Unit, modifier: Modifier, stacked: Boolean) {
+    FilterChip(
+        modifier = modifier,
+        selected = selected,
+        onClick = onClick,
+        label = {
+            val name = stringResource(choice.label())
+            val duration = stringResource(R.string.minutes, choice.seconds / 60)
+            if (stacked) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(name, fontWeight = FontWeight.SemiBold)
+                    Text(duration, style = MaterialTheme.typography.bodySmall)
+                }
+            } else {
+                Column(Modifier.padding(vertical = 7.dp)) {
+                    Text(name, fontWeight = FontWeight.SemiBold)
+                    Text(duration, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+    )
+}
+
+@Composable
 private fun Countdown(timer: Timer?, preset: Preset) {
     var now by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(timer?.endAtMillis) {
@@ -261,6 +313,11 @@ private fun Countdown(timer: Timer?, preset: Preset) {
     val time = stringResource(R.string.countdown_display, seconds / 60, seconds % 60)
     val spokenTime = stringResource(R.string.countdown_accessible, seconds / 60, seconds % 60)
     val label = stringResource(timer?.title() ?: R.string.ready_to_cook)
+    val clockStyle = if (LocalDensity.current.fontScale >= 1.3f) {
+        MaterialTheme.typography.headlineMedium
+    } else {
+        MaterialTheme.typography.displayMedium
+    }
     Box(Modifier.size(216.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(
             progress = { (left / (total * 1000f)).coerceIn(0f, 1f) },
@@ -272,7 +329,8 @@ private fun Countdown(timer: Timer?, preset: Preset) {
             Text(
                 text = time,
                 modifier = Modifier.clearAndSetSemantics { contentDescription = spokenTime },
-                style = MaterialTheme.typography.displayMedium,
+                style = clockStyle,
+                maxLines = 1,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
             )

@@ -9,11 +9,17 @@ internal class TimerStore private constructor(context: Context) {
 
     private val current = MutableStateFlow(
         prefs.getString("preset", null)?.let { preset ->
+            val doneness = Preset.valueOf(preset)
+            val phase = Phase.valueOf(prefs.getString("phase", Phase.COOK.name)!!)
             Timer(
-                preset = Preset.valueOf(preset),
-                phase = Phase.valueOf(prefs.getString("phase", Phase.COOK.name)!!),
+                preset = doneness,
+                phase = phase,
                 endAtMillis = prefs.getLong("end", 0L).takeIf { it != 0L },
                 ringing = prefs.getBoolean("ringing", false),
+                totalSeconds = prefs.getInt(
+                    "totalSeconds",
+                    if (phase == Phase.ICE_BATH) Timer.ICE_BATH_SECONDS else doneness.seconds,
+                ),
             )
         },
     )
@@ -30,6 +36,7 @@ internal class TimerStore private constructor(context: Context) {
                 .putString("phase", timer.phase.name)
                 .putLong("end", timer.endAtMillis ?: 0L)
                 .putBoolean("ringing", timer.ringing)
+                .putInt("totalSeconds", timer.totalSeconds)
         }
         editor.apply()
         current.value = timer

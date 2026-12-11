@@ -49,11 +49,12 @@ class TimerService : Service() {
         val previous = store.timer.value?.finishIfDue(now)
         val next = when (intent?.action) {
             START_COOK -> if (previous == null) {
-                Timer.cook(Preset.valueOf(requireNotNull(intent.getStringExtra(EXTRA_PRESET))), now)
+                val preset = Preset.valueOf(requireNotNull(intent.getStringExtra(EXTRA_PRESET)))
+                Timer.cook(preset, now, TimerDurationOverride.seconds ?: preset.seconds)
             } else {
                 previous
             }
-            START_ICE_BATH -> previous?.startIceBath(now)
+            START_ICE_BATH -> previous?.startIceBath(now, TimerDurationOverride.seconds ?: Timer.ICE_BATH_SECONDS)
             CANCEL, COOK_ANOTHER -> null
             STOP_ALARM -> previous?.stopAlarm()
             else -> previous

@@ -23,4 +23,18 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 You can also copy `app-debug.apk` to an Android device running Android 8.0 (API 26) or later and open it. If Android prompts you, allow that file-opening app to install unknown apps.
 
+### Try the alarm without waiting
+
+In the debug APK only, use ADB to set both **new** countdowns to 5 seconds. Then tap **Start cooking** and, after it finishes, **Start 2-min ice bath** as usual. An already-running timer is not changed.
+
+```sh
+adb shell am start --activity-single-top -n com.sumoward.eggtimer/.MainActivity --ei debug_timer_seconds 5
+```
+
+To restore normal timings for new countdowns:
+
+```sh
+adb shell am start --activity-single-top -n com.sumoward.eggtimer/.MainActivity --ei debug_timer_seconds 0
+```
+
 The three-note bell comes from [Egg Timer for Chrome](https://github.com/sumoward/egg-timer-chrome), under the [MIT license](app/src/main/assets/chrome-alarm-license.txt).

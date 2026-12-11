@@ -31,6 +31,19 @@ class TimerTest {
     }
 
     @Test
+    fun explicitDurationSetsDeadlineAndProgressForEachPhase() {
+        val cooking = Timer.cook(Preset.HARD, now, seconds = 5)
+        assertEquals(5, cooking.totalSeconds)
+        assertEquals(5_000L, cooking.millisLeft(now))
+
+        val coolStart = now + 5_000L
+        val cooled = cooking.finishIfDue(coolStart).startIceBath(coolStart, seconds = 6)
+        assertEquals(6, cooled.totalSeconds)
+        assertEquals(6_000L, cooled.millisLeft(coolStart))
+        assertTrue(cooled.finishIfDue(coolStart + 6_000L).ringing)
+    }
+
+    @Test
     fun acknowledgmentKeepsCompletionAndDoesNotRestartAlarm() {
         val finished = Timer.cook(Preset.SOFT, now).finishIfDue(now + 360_000L)
         val acknowledged = finished.stopAlarm()

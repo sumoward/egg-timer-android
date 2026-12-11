@@ -11,10 +11,8 @@ data class Timer(
     val phase: Phase,
     val endAtMillis: Long?,
     val ringing: Boolean = false,
+    val totalSeconds: Int = if (phase == Phase.ICE_BATH) ICE_BATH_SECONDS else preset.seconds,
 ) {
-    val totalSeconds: Int
-        get() = if (phase == Phase.ICE_BATH) ICE_BATH_SECONDS else preset.seconds
-
     fun millisLeft(now: Long): Long =
         endAtMillis?.minus(now)?.coerceAtLeast(0) ?: 0
 
@@ -27,9 +25,9 @@ data class Timer(
 
     fun stopAlarm(): Timer = copy(ringing = false)
 
-    fun startIceBath(now: Long): Timer =
+    fun startIceBath(now: Long, seconds: Int = ICE_BATH_SECONDS): Timer =
         if (phase == Phase.COOK && endAtMillis == null) {
-            Timer(preset, Phase.ICE_BATH, now + ICE_BATH_SECONDS * 1000L)
+            Timer(preset, Phase.ICE_BATH, now + seconds * 1000L, totalSeconds = seconds)
         } else {
             this
         }
@@ -37,7 +35,7 @@ data class Timer(
     companion object {
         const val ICE_BATH_SECONDS = 120
 
-        fun cook(preset: Preset, now: Long): Timer =
-            Timer(preset, Phase.COOK, now + preset.seconds * 1000L)
+        fun cook(preset: Preset, now: Long, seconds: Int = preset.seconds): Timer =
+            Timer(preset, Phase.COOK, now + seconds * 1000L, totalSeconds = seconds)
     }
 }
