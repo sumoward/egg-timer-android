@@ -8,9 +8,10 @@
     <string name="minutes">%1$d min</string>
     <string name="ready_to_cook">Ready to cook</string>
     <string name="recipe_title">For best results</string>
-    <string name="recipe">Lower large, fridge-cold eggs into boiling water. Start the timer as the eggs go in and keep the water at a gentle boil.</string>
+    <string name="recipe">Lower large, fridge-cold eggs into boiling water. Start the timer as the eggs go in and keep the water at a gentle boil. Have a bowl of ice water ready for a 2-minute ice bath after cooking.</string>
     <string name="start_cooking">Start cooking</string>
     <string name="start_ice_bath">Start 2-min ice bath</string>
+    <string name="skip_ice_bath">Skip ice bath</string>
     <string name="cancel_timer">Cancel timer</string>
     <string name="stop_alarm">Stop alarm</string>
     <string name="cook_another">Cook another</string>

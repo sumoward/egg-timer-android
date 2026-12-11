@@ -66,9 +66,12 @@ import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private val store by lazy { TimerStore.get(this) }
-    private var notificationsEnabled by mutableStateOf(true)
+    private var showNotificationWarning by mutableStateOf(false)
+    private val notificationPromptResolved: Boolean
+        get() = getPreferences(MODE_PRIVATE).getBoolean("asked", false)
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        refreshNotificationStatus()
+        getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply()
+        refreshNotificationWarning()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,19 +84,18 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     TimerScreen(
                         timer = timer,
-                        notificationsEnabled = notificationsEnabled,
+                        showNotificationWarning = showNotificationWarning,
                         openNotificationSettings = ::openNotificationSettings,
                         startCook = { TimerService.startCook(this, it) },
                         startIceBath = { TimerService.startIceBath(this) },
                         cancel = { TimerService.cancel(this) },
                         stopAlarm = { TimerService.stopAlarm(this) },
-                        cookAnother = { TimerService.cookAnother(this) },
+                        dismissCompletion = { TimerService.dismissCompletion(this) },
                     )
                 }
             }
         }
-        if (Build.VERSION.SDK_INT >= 33 && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
-            getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply()
+        if (Build.VERSION.SDK_INT >= 33 && savedInstanceState == null && !notificationPromptResolved) {
             requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
@@ -107,11 +109,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         TimerService.restore(this)
-        refreshNotificationStatus()
+        refreshNotificationWarning()
     }
 
-    private fun refreshNotificationStatus() {
-        notificationsEnabled = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    private fun refreshNotificationWarning() {
+        showNotificationWarning = (Build.VERSION.SDK_INT < 33 || notificationPromptResolved) &&
+            !getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     }
 
     private fun openNotificationSettings() {
@@ -152,13 +155,13 @@ private val darkKitchenColors = darkColorScheme(
 @Composable
 private fun TimerScreen(
     timer: Timer?,
-    notificationsEnabled: Boolean,
+    showNotificationWarning: Boolean,
     openNotificationSettings: () -> Unit,
     startCook: (Preset) -> Unit,
     startIceBath: () -> Unit,
     cancel: () -> Unit,
     stopAlarm: () -> Unit,
-    cookAnother: () -> Unit,
+    dismissCompletion: () -> Unit,
 ) {
     var preset by rememberSaveable { mutableStateOf(timer?.preset ?: Preset.SOFT) }
     Column(
@@ -229,14 +232,19 @@ private fun TimerScreen(
                         OutlinedButton(onClick = startIceBath, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.start_ice_bath))
                         }
+                        if (!timer.ringing) {
+                            TextButton(onClick = dismissCompletion, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.skip_ice_bath))
+                            }
+                        }
                     } else if (!timer.ringing) {
-                        Button(onClick = cookAnother, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = dismissCompletion, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.cook_another))
                         }
                     }
                 }
             }
-            if (!notificationsEnabled) {
+            if (showNotificationWarning) {
                 Text(stringResource(R.string.notifications_disabled), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = openNotificationSettings) {
                     Text(stringResource(R.string.notification_settings))

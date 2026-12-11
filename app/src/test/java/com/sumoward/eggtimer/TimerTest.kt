@@ -55,6 +55,16 @@ class TimerTest {
     }
 
     @Test
+    fun canSkipIceBathAfterAcknowledgingCookingCompletion() {
+        val cooking = Timer.cook(Preset.SOFT, now)
+        val finished = cooking.finishIfDue(now + Preset.SOFT.seconds * 1000L)
+
+        assertEquals(cooking, cooking.dismissCompletion())
+        assertEquals(finished, finished.dismissCompletion())
+        assertNull(finished.stopAlarm().dismissCompletion())
+    }
+
+    @Test
     fun iceBathRequiresCompletedCookingAndStartsOnlyOnRequest() {
         val cooking = Timer.cook(Preset.MEDIUM, now)
         assertEquals(cooking, cooking.startIceBath(now + 10_000L))

@@ -55,7 +55,8 @@ class TimerService : Service() {
                 previous
             }
             START_ICE_BATH -> previous?.startIceBath(now, TimerDurationOverride.seconds ?: Timer.ICE_BATH_SECONDS)
-            CANCEL, COOK_ANOTHER -> null
+            CANCEL -> null
+            DISMISS_COMPLETION -> previous?.dismissCompletion()
             STOP_ALARM -> previous?.stopAlarm()
             else -> previous
         }
@@ -185,7 +186,7 @@ class TimerService : Service() {
         private const val START_ICE_BATH = "start_ice_bath"
         private const val CANCEL = "cancel"
         private const val STOP_ALARM = "stop_alarm"
-        private const val COOK_ANOTHER = "cook_another"
+        private const val DISMISS_COMPLETION = "dismiss_completion"
 
         fun startCook(context: Context, preset: Preset) {
             context.startService(
@@ -197,7 +198,7 @@ class TimerService : Service() {
         fun startIceBath(context: Context) = send(context, START_ICE_BATH)
         fun cancel(context: Context) = send(context, CANCEL)
         fun stopAlarm(context: Context) = send(context, STOP_ALARM)
-        fun cookAnother(context: Context) = send(context, COOK_ANOTHER)
+        fun dismissCompletion(context: Context) = send(context, DISMISS_COMPLETION)
 
         fun restore(context: Context) {
             val timer = TimerStore.get(context).timer.value ?: return

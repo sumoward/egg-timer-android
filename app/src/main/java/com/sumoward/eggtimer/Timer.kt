@@ -25,6 +25,9 @@ data class Timer(
 
     fun stopAlarm(): Timer = copy(ringing = false)
 
+    fun dismissCompletion(): Timer? =
+        if (endAtMillis == null && !ringing) null else this
+
     fun startIceBath(now: Long, seconds: Int = ICE_BATH_SECONDS): Timer =
         if (phase == Phase.COOK && endAtMillis == null) {
             Timer(preset, Phase.ICE_BATH, now + seconds * 1000L, totalSeconds = seconds)
