@@ -118,17 +118,25 @@ class TimerService : Service() {
     private fun updateWakeupDeadline(deadline: Long?) {
         if (deadline == null) {
             alarmManager.cancel(deadlineIntent)
-        } else if (Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()) {
+            return
+        }
+        if (Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()) {
             try {
-                val wallDeadline = System.currentTimeMillis() + (deadline - SystemClock.elapsedRealtime())
-                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(wallDeadline, openAppIntent()), deadlineIntent)
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, deadlineIntent)
+                return
             } catch (_: SecurityException) {
-                // Exact-alarm access can change; the handler still checks the deadline.
+                // Exact-alarm access can change while scheduling.
             }
         }
+        alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, deadlineIntent)
     }
 
     private fun notification(timer: Timer): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         val cooling = timer.phase == Phase.ICE_BATH
         val pausedMillis = timer.pausedMillis
         val description = when {
@@ -146,7 +154,7 @@ class TimerService : Service() {
             .setContentTitle(getString(timer.title()))
             .setContentText(description)
             .setStyle(NotificationCompat.BigTextStyle().bigText(description))
-            .setContentIntent(openAppIntent())
+            .setContentIntent(openApp)
             .setOngoing(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
@@ -182,11 +190,6 @@ class TimerService : Service() {
             }
             .build()
     }
-
-    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
-        this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        PendingIntent.FLAG_IMMUTABLE,
-    )
 
     private fun notificationAction(action: String): PendingIntent = PendingIntent.getService(
         this, 0, Intent(this, TimerService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
