@@ -1,5 +1,6 @@
 package com.sumoward.eggtimer
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -26,6 +27,13 @@ class TimerService : Service() {
     private lateinit var wakeLock: PowerManager.WakeLock
     private val alarm by lazy { AlarmPlayback(this, handler) }
     private val checkDeadline = Runnable { updateForeground() }
+    private val alarmManager by lazy { getSystemService(AlarmManager::class.java) }
+    private val deadlineIntent by lazy {
+        PendingIntent.getForegroundService(
+            this, 0, Intent(this, TimerService::class.java).setAction(CHECK_DEADLINE),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
     private val clockChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             updateForeground()
@@ -79,6 +87,7 @@ class TimerService : Service() {
         val now = SystemClock.elapsedRealtime()
         val timer = candidate?.finishIfDue(now)
         store.save(timer)
+        updateWakeupDeadline(timer?.endAtElapsedMillis)
         if (timer == null || (!timer.isActive && !timer.ringing)) {
             alarm.stop()
             releaseCountdownLock()
@@ -106,12 +115,20 @@ class TimerService : Service() {
         return START_STICKY
     }
 
+    private fun updateWakeupDeadline(deadline: Long?) {
+        if (deadline == null) {
+            alarmManager.cancel(deadlineIntent)
+        } else if (Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()) {
+            try {
+                val wallDeadline = System.currentTimeMillis() + (deadline - SystemClock.elapsedRealtime())
+                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(wallDeadline, openAppIntent()), deadlineIntent)
+            } catch (_: SecurityException) {
+                // Exact-alarm access can change; the handler still checks the deadline.
+            }
+        }
+    }
+
     private fun notification(timer: Timer): Notification {
-        val openApp = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
         val cooling = timer.phase == Phase.ICE_BATH
         val pausedMillis = timer.pausedMillis
         val description = when {
@@ -129,7 +146,7 @@ class TimerService : Service() {
             .setContentTitle(getString(timer.title()))
             .setContentText(description)
             .setStyle(NotificationCompat.BigTextStyle().bigText(description))
-            .setContentIntent(openApp)
+            .setContentIntent(openAppIntent())
             .setOngoing(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
@@ -166,6 +183,11 @@ class TimerService : Service() {
             .build()
     }
 
+    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
+        this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
     private fun notificationAction(action: String): PendingIntent = PendingIntent.getService(
         this, 0, Intent(this, TimerService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
     )
@@ -190,6 +212,7 @@ class TimerService : Service() {
         private const val EXTRA_PRESET = "preset"
         private const val START_COOK = "start_cook"
         private const val START_ICE_BATH = "start_ice_bath"
+        private const val CHECK_DEADLINE = "check_deadline"
         private const val PAUSE = "pause"
         private const val RESUME = "resume"
         private const val CANCEL = "cancel"
