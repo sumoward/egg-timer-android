@@ -31,6 +31,7 @@ internal class TimerStore private constructor(context: Context) {
                 ),
                 ringing = prefs.getBoolean("ringing", false),
                 totalSeconds = totalSeconds,
+                pausedMillis = prefs.getLong("pausedMillis", -1L).takeIf { it > 0L },
             )
         },
     )
@@ -45,6 +46,7 @@ internal class TimerStore private constructor(context: Context) {
             editor.putString("preset", timer.preset.name)
                 .putString("phase", timer.phase.name)
                 .putLong("elapsedEnd", timer.endAtElapsedMillis ?: -1L)
+                .putLong("pausedMillis", timer.pausedMillis ?: -1L)
                 .putLong("end", timer.endAtElapsedMillis?.let {
                     System.currentTimeMillis() + it - SystemClock.elapsedRealtime()
                 } ?: 0L)

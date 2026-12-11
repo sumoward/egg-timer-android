@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
                         openNotificationSettings = ::openNotificationSettings,
                         startCook = { TimerService.startCook(this, it) },
                         startIceBath = { TimerService.startIceBath(this) },
+                        pause = { TimerService.pause(this) },
+                        resume = { TimerService.resume(this) },
                         cancel = { TimerService.cancel(this) },
                         stopAlarm = { TimerService.stopAlarm(this) },
                         dismissCompletion = { TimerService.dismissCompletion(this) },
@@ -180,6 +182,8 @@ private fun TimerScreen(
     openNotificationSettings: () -> Unit,
     startCook: (Preset) -> Unit,
     startIceBath: () -> Unit,
+    pause: () -> Unit,
+    resume: () -> Unit,
     cancel: () -> Unit,
     stopAlarm: () -> Unit,
     dismissCompletion: () -> Unit,
@@ -229,13 +233,19 @@ private fun TimerScreen(
                     }
                     Instruction(R.string.recipe_title, R.string.recipe)
                 }
-                timer.endAtElapsedMillis != null -> {
+                timer.isActive -> {
+                    Button(
+                        onClick = if (timer.pausedMillis != null) resume else pause,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(if (timer.pausedMillis != null) R.string.resume_timer else R.string.pause_timer))
+                    }
                     OutlinedButton(onClick = cancel, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.cancel_timer))
                     }
                     Instruction(
                         timer.title(),
-                        if (timer.phase == Phase.COOK) R.string.cooking_instructions else R.string.cooling_instructions,
+                        timer.countdownInstructions(),
                     )
                 }
                 else -> {
@@ -396,7 +406,13 @@ private fun Preset.label(): Int = when (this) {
     Preset.HARD -> R.string.hard
 }
 
-private fun Timer.title(): Int = when (phase) {
-    Phase.COOK -> if (endAtElapsedMillis == null) R.string.cook_done else R.string.cooking
-    Phase.ICE_BATH -> if (endAtElapsedMillis == null) R.string.cool_done else R.string.cooling
+internal fun Timer.title(): Int = when {
+    pausedMillis != null -> R.string.timer_paused
+    phase == Phase.COOK -> if (isActive) R.string.cooking else R.string.cook_done
+    else -> if (isActive) R.string.cooling else R.string.cool_done
+}
+
+internal fun Timer.countdownInstructions(): Int = when (phase) {
+    Phase.COOK -> if (pausedMillis != null) R.string.paused_cooking else R.string.cooking_instructions
+    Phase.ICE_BATH -> if (pausedMillis != null) R.string.paused_cooling else R.string.cooling_instructions
 }

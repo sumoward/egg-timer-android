@@ -12,9 +12,13 @@ data class Timer(
     val endAtElapsedMillis: Long?,
     val ringing: Boolean = false,
     val totalSeconds: Int = if (phase == Phase.ICE_BATH) ICE_BATH_SECONDS else preset.seconds,
+    val pausedMillis: Long? = null,
 ) {
+    val isActive: Boolean
+        get() = endAtElapsedMillis != null || pausedMillis != null
+
     fun millisLeft(now: Long): Long =
-        endAtElapsedMillis?.minus(now)?.coerceAtLeast(0) ?: 0
+        pausedMillis ?: endAtElapsedMillis?.minus(now)?.coerceAtLeast(0) ?: 0
 
     fun finishIfDue(now: Long): Timer =
         if (endAtElapsedMillis != null && millisLeft(now) == 0L) {
@@ -25,11 +29,20 @@ data class Timer(
 
     fun stopAlarm(): Timer = copy(ringing = false)
 
+    fun pause(now: Long): Timer {
+        val current = finishIfDue(now)
+        if (current.endAtElapsedMillis == null) return current
+        return current.copy(endAtElapsedMillis = null, pausedMillis = current.millisLeft(now))
+    }
+
+    fun resume(now: Long): Timer =
+        pausedMillis?.let { copy(endAtElapsedMillis = now + it, pausedMillis = null) } ?: this
+
     fun dismissCompletion(): Timer? =
-        if (endAtElapsedMillis == null && !ringing) null else this
+        if (!isActive && !ringing) null else this
 
     fun startIceBath(now: Long, seconds: Int = ICE_BATH_SECONDS): Timer =
-        if (phase == Phase.COOK && endAtElapsedMillis == null) {
+        if (phase == Phase.COOK && !isActive) {
             Timer(preset, Phase.ICE_BATH, now + seconds * 1000L, totalSeconds = seconds)
         } else {
             this

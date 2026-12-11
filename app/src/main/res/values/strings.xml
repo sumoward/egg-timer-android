@@ -13,6 +13,12 @@
     <string name="start_ice_bath">Start 2-min ice bath</string>
     <string name="skip_ice_bath">Skip ice bath</string>
     <string name="cancel_timer">Cancel timer</string>
+    <string name="pause_timer">Pause timer</string>
+    <string name="resume_timer">Resume timer</string>
+    <string name="timer_paused">Timer paused</string>
+    <string name="paused_cooking">The timer is paused. Your eggs are still cooking!</string>
+    <string name="paused_cooling">Timer paused. Your eggs are still cooling.</string>
+    <string name="paused_notification">%1$s remaining. %2$s</string>
     <string name="stop_alarm">Stop alarm</string>
     <string name="cook_another">Cook another</string>
     <string name="cook_done">Cooking complete</string>

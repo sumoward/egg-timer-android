@@ -64,6 +64,8 @@ class TimerService : Service() {
                 previous
             }
             START_ICE_BATH -> previous?.startIceBath(now, TimerDurationOverride.seconds ?: Timer.ICE_BATH_SECONDS)
+            PAUSE -> previous?.pause(now)
+            RESUME -> previous?.resume(now)
             CANCEL -> null
             DISMISS_COMPLETION -> previous?.dismissCompletion()
             STOP_ALARM -> previous?.stopAlarm()
@@ -77,7 +79,7 @@ class TimerService : Service() {
         val now = SystemClock.elapsedRealtime()
         val timer = candidate?.finishIfDue(now)
         store.save(timer)
-        if (timer == null || (timer.endAtElapsedMillis == null && !timer.ringing)) {
+        if (timer == null || (!timer.isActive && !timer.ringing)) {
             alarm.stop()
             releaseCountdownLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -94,8 +96,12 @@ class TimerService : Service() {
             releaseCountdownLock()
         } else {
             alarm.stop()
-            if (!wakeLock.isHeld) wakeLock.acquire((Preset.HARD.seconds + 60) * 1000L)
-            handler.postDelayed(checkDeadline, timer.millisLeft(now))
+            if (timer.endAtElapsedMillis != null) {
+                if (!wakeLock.isHeld) wakeLock.acquire((Preset.HARD.seconds + 60) * 1000L)
+                handler.postDelayed(checkDeadline, timer.millisLeft(now))
+            } else {
+                releaseCountdownLock()
+            }
         }
         return START_STICKY
     }
@@ -107,31 +113,27 @@ class TimerService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val cooling = timer.phase == Phase.ICE_BATH
-        val title = if (timer.ringing) {
-            if (cooling) R.string.cool_done else R.string.cook_done
-        } else {
-            if (cooling) R.string.cooling else R.string.cooking
+        val pausedMillis = timer.pausedMillis
+        val description = when {
+            timer.ringing -> getString(if (cooling) R.string.cool_done_instructions else R.string.cook_done_instructions)
+            pausedMillis != null -> {
+                val seconds = (pausedMillis + 999L) / 1000L
+                val time = getString(R.string.countdown_display, seconds / 60, seconds % 60)
+                getString(R.string.paused_notification, time, getString(timer.countdownInstructions()))
+            }
+            else -> getString(timer.countdownInstructions())
         }
-        val description = if (timer.ringing) {
-            if (cooling) R.string.cool_done_instructions else R.string.cook_done_instructions
-        } else {
-            if (cooling) R.string.cooling_instructions else R.string.cooking_instructions
-        }
-        val action = PendingIntent.getService(
-            this, 0, Intent(this, TimerService::class.java).setAction(if (timer.ringing) STOP_ALARM else CANCEL),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
+        val action = notificationAction(if (timer.ringing) STOP_ALARM else CANCEL)
         return NotificationCompat.Builder(this, if (timer.ringing) DONE_CHANNEL else RUNNING_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(title))
-            .setContentText(getString(description))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(getString(description)))
+            .setContentTitle(getString(timer.title()))
+            .setContentText(description)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(description))
             .setContentIntent(openApp)
             .setOngoing(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setCategory(if (timer.ringing) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_PROGRESS)
-            .addAction(0, getString(if (timer.ringing) R.string.stop_alarm else R.string.cancel_timer), action)
             .apply {
                 if (timer.ringing) {
                     setDeleteIntent(action)
@@ -146,7 +148,14 @@ class TimerService : Service() {
                         )
                         setFullScreenIntent(wakeApp, true)
                     }
+                } else {
+                    addAction(
+                        0,
+                        getString(if (pausedMillis != null) R.string.resume_timer else R.string.pause_timer),
+                        notificationAction(if (pausedMillis != null) RESUME else PAUSE),
+                    )
                 }
+                addAction(0, getString(if (timer.ringing) R.string.stop_alarm else R.string.cancel_timer), action)
                 if (timer.endAtElapsedMillis != null) {
                     setWhen(System.currentTimeMillis() + timer.millisLeft(SystemClock.elapsedRealtime()))
                     setShowWhen(true)
@@ -156,6 +165,10 @@ class TimerService : Service() {
             }
             .build()
     }
+
+    private fun notificationAction(action: String): PendingIntent = PendingIntent.getService(
+        this, 0, Intent(this, TimerService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun releaseCountdownLock() {
         if (wakeLock.isHeld) wakeLock.release()
@@ -177,6 +190,8 @@ class TimerService : Service() {
         private const val EXTRA_PRESET = "preset"
         private const val START_COOK = "start_cook"
         private const val START_ICE_BATH = "start_ice_bath"
+        private const val PAUSE = "pause"
+        private const val RESUME = "resume"
         private const val CANCEL = "cancel"
         private const val STOP_ALARM = "stop_alarm"
         private const val DISMISS_COMPLETION = "dismiss_completion"
@@ -189,13 +204,15 @@ class TimerService : Service() {
         }
 
         fun startIceBath(context: Context) = send(context, START_ICE_BATH)
+        fun pause(context: Context) = send(context, PAUSE)
+        fun resume(context: Context) = send(context, RESUME)
         fun cancel(context: Context) = send(context, CANCEL)
         fun stopAlarm(context: Context) = send(context, STOP_ALARM)
         fun dismissCompletion(context: Context) = send(context, DISMISS_COMPLETION)
 
         fun restore(context: Context, fromBoot: Boolean = false) {
             val timer = TimerStore.get(context).timer.value ?: return
-            if (timer.endAtElapsedMillis != null || timer.ringing) {
+            if (timer.isActive || timer.ringing) {
                 val intent = Intent(context, TimerService::class.java)
                 if (fromBoot) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
             }

@@ -78,6 +78,32 @@ class TimerTest {
     }
 
     @Test
+    fun pausingFreezesEachPhaseAndResumingUsesTheRemainingTime() {
+        val cooking = Timer.cook(Preset.SOFT, now, seconds = 5)
+        val cooling = cooking.finishIfDue(now + 5_000L).startIceBath(now, seconds = 5)
+        val later = now + 100_000L
+        for (running in listOf(cooking, cooling)) {
+            val paused = running.pause(now + 1_250L)
+            assertTrue(paused.isActive)
+            assertNull(paused.endAtElapsedMillis)
+            assertEquals(3_750L, paused.millisLeft(later))
+            assertEquals(paused, paused.pause(later))
+            assertEquals(paused, paused.finishIfDue(later))
+            assertEquals(paused, paused.dismissCompletion())
+            assertEquals(paused, paused.startIceBath(later))
+
+            val resumed = paused.resume(later)
+            assertEquals(running.phase, resumed.phase)
+            assertEquals(running.totalSeconds, resumed.totalSeconds)
+            assertNull(resumed.pausedMillis)
+            assertEquals(resumed, resumed.resume(later + 1_000L))
+            assertFalse(resumed.finishIfDue(later + 3_749L).ringing)
+            assertTrue(resumed.finishIfDue(later + 3_750L).ringing)
+            assertTrue(running.pause(now + 5_000L).ringing)
+        }
+    }
+
+    @Test
     fun iceBathRequiresCompletedCookingAndStartsOnlyOnRequest() {
         val cooking = Timer.cook(Preset.MEDIUM, now)
         assertEquals(cooking, cooking.startIceBath(now + 10_000L))
