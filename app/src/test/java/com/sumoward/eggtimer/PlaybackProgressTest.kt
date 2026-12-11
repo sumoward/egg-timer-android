@@ -6,13 +6,13 @@ import org.junit.Test
 
 class PlaybackProgressTest {
     @Test
-    fun loopWrapIsProgressButRepeatedPositionIsAStall() {
+    fun repeatedOutputFrameIsAStallButCounterWrapIsProgress() {
         val progress = PlaybackProgress()
-        assertFalse(progress.hasStalled(3_100))
-        assertFalse(progress.hasStalled(600))
-        assertFalse(progress.hasStalled(600))
-        assertTrue(progress.hasStalled(600))
+        assertFalse(progress.hasStalled(-1))
+        assertFalse(progress.hasStalled(0))
+        assertFalse(progress.hasStalled(0))
+        assertTrue(progress.hasStalled(0))
         progress.reset()
-        assertFalse(progress.hasStalled(600))
+        assertFalse(progress.hasStalled(0))
     }
 }

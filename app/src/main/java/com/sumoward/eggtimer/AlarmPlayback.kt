@@ -4,11 +4,15 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.MediaPlayer
+import android.media.AudioTrack
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.os.Handler
 import android.os.PowerManager
 import android.util.Log
+import java.nio.ByteBuffer
 
 internal class AlarmPlayback(private val context: Context, private val handler: Handler) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
@@ -29,7 +33,8 @@ internal class AlarmPlayback(private val context: Context, private val handler: 
     private var ringing = false
     private var focusRequested = false
     private var canPlay = false
-    private var player: MediaPlayer? = null
+    private val sample by lazy { loadAlarmSample() }
+    private var track: AudioTrack? = null
 
     @SuppressLint("WakelockTimeout")
     fun start() {
@@ -43,7 +48,7 @@ internal class AlarmPlayback(private val context: Context, private val handler: 
         if (!ringing) return
         ringing = false
         handler.removeCallbacks(watchdog)
-        releasePlayer()
+        releaseTrack()
         if (focusRequested) audioManager.abandonAudioFocusRequest(focus)
         focusRequested = false
         canPlay = false
@@ -53,7 +58,7 @@ internal class AlarmPlayback(private val context: Context, private val handler: 
     private fun onFocusChange(change: Int) {
         if (!ringing) return
         canPlay = change == AudioManager.AUDIOFOCUS_GAIN
-        if (!canPlay) releasePlayer()
+        if (!canPlay) releaseTrack()
         if (change == AudioManager.AUDIOFOCUS_LOSS) focusRequested = false
         if (canPlay) checkPlayback()
     }
@@ -68,45 +73,82 @@ internal class AlarmPlayback(private val context: Context, private val handler: 
             canPlay = result != AudioManager.AUDIOFOCUS_REQUEST_DELAYED
         }
         if (canPlay) {
-            val activePlayer = player
-            if (activePlayer != null && !runCatching {
-                    activePlayer.isPlaying && !progress.hasStalled(activePlayer.currentPosition)
+            val activeTrack = track
+            if (activeTrack != null && !runCatching {
+                    activeTrack.playState == AudioTrack.PLAYSTATE_PLAYING &&
+                        !progress.hasStalled(activeTrack.playbackHeadPosition)
                 }.getOrDefault(false)
             ) {
-                Log.w(TAG, "Alarm playback stopped progressing; restarting")
-                releasePlayer()
+                Log.w(TAG, "Alarm output frames stopped advancing; restarting")
+                releaseTrack()
             }
-            if (player == null) startPlayer()
+            if (track == null) startTrack()
         }
         handler.postDelayed(watchdog, 1_500L)
     }
 
-    private fun startPlayer() {
-        val alarm = MediaPlayer()
+    private fun startTrack() {
+        var output: AudioTrack? = null
         try {
-            alarm.setAudioAttributes(attributes)
-            context.resources.openRawResourceFd(R.raw.alarm).use { source ->
-                alarm.setDataSource(source.fileDescriptor, source.startOffset, source.length)
-            }
-            alarm.isLooping = true
-            alarm.setOnCompletionListener { if (it === player) releasePlayer() }
-            alarm.setOnErrorListener { failed, what, extra ->
-                Log.w(TAG, "Alarm player error: $what/$extra")
-                if (failed === player) releasePlayer()
-                true
-            }
-            alarm.prepare()
-            alarm.start()
-            player = alarm
+            val (format, pcm) = sample
+            val alarm = AudioTrack.Builder()
+                .setAudioAttributes(attributes)
+                .setAudioFormat(format)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcm.size)
+                .build()
+            output = alarm
+            check(alarm.write(pcm, 0, pcm.size) == pcm.size)
+            val frames = pcm.size / (2 * format.channelCount)
+            check(alarm.setLoopPoints(0, frames, -1) == AudioTrack.SUCCESS)
+            alarm.play()
+            track = alarm
         } catch (error: Exception) {
-            alarm.release()
+            output?.release()
             Log.e(TAG, "Could not play the timer alarm", error)
         }
     }
 
-    private fun releasePlayer() {
-        val previous = player
-        player = null
+    private fun loadAlarmSample(): Pair<AudioFormat, ByteArray> {
+        val extractor = MediaExtractor()
+        try {
+            context.resources.openRawResourceFd(R.raw.alarm).use { source ->
+                extractor.setDataSource(source.fileDescriptor, source.startOffset, source.length)
+                val input = extractor.getTrackFormat(0)
+                check(input.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_RAW)
+                check(!input.containsKey(MediaFormat.KEY_PCM_ENCODING) ||
+                    input.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_16BIT)
+                val channelMask = when (input.getInteger(MediaFormat.KEY_CHANNEL_COUNT)) {
+                    1 -> AudioFormat.CHANNEL_OUT_MONO
+                    2 -> AudioFormat.CHANNEL_OUT_STEREO
+                    else -> error("Unsupported alarm channel count")
+                }
+                val format = AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(input.getInteger(MediaFormat.KEY_SAMPLE_RATE))
+                    .setChannelMask(channelMask)
+                    .build()
+                extractor.selectTrack(0)
+                val samples = ByteBuffer.allocateDirect(source.length.toInt())
+                var size = 0
+                while (true) {
+                    val count = extractor.readSampleData(samples, size)
+                    if (count < 0) break
+                    size += count
+                    if (!extractor.advance()) break
+                }
+                check(size > 0 && size % (2 * format.channelCount) == 0)
+                samples.position(0)
+                return format to ByteArray(size).also { samples.get(it) }
+            }
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun releaseTrack() {
+        val previous = track
+        track = null
         previous?.release()
         progress.reset()
     }
@@ -117,17 +159,17 @@ internal class AlarmPlayback(private val context: Context, private val handler: 
 }
 
 internal class PlaybackProgress {
-    private var lastPosition: Int? = null
+    private var lastFrame: Int? = null
     private var unchangedChecks = 0
 
-    fun hasStalled(position: Int): Boolean {
-        unchangedChecks = if (position == lastPosition) unchangedChecks + 1 else 0
-        lastPosition = position
+    fun hasStalled(frame: Int): Boolean {
+        unchangedChecks = if (frame == lastFrame) unchangedChecks + 1 else 0
+        lastFrame = frame
         return unchangedChecks >= 2
     }
 
     fun reset() {
-        lastPosition = null
+        lastFrame = null
         unchangedChecks = 0
     }
 }
