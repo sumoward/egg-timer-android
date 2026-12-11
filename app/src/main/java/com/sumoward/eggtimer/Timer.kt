@@ -9,16 +9,16 @@ enum class Phase { COOK, ICE_BATH }
 data class Timer(
     val preset: Preset,
     val phase: Phase,
-    val endAtMillis: Long?,
+    val endAtElapsedMillis: Long?,
     val ringing: Boolean = false,
     val totalSeconds: Int = if (phase == Phase.ICE_BATH) ICE_BATH_SECONDS else preset.seconds,
 ) {
     fun millisLeft(now: Long): Long =
-        endAtMillis?.minus(now)?.coerceAtLeast(0) ?: 0
+        endAtElapsedMillis?.minus(now)?.coerceAtLeast(0) ?: 0
 
     fun finishIfDue(now: Long): Timer =
-        if (endAtMillis != null && millisLeft(now) == 0L) {
-            copy(endAtMillis = null, ringing = true)
+        if (endAtElapsedMillis != null && millisLeft(now) == 0L) {
+            copy(endAtElapsedMillis = null, ringing = true)
         } else {
             this
         }
@@ -26,10 +26,10 @@ data class Timer(
     fun stopAlarm(): Timer = copy(ringing = false)
 
     fun dismissCompletion(): Timer? =
-        if (endAtMillis == null && !ringing) null else this
+        if (endAtElapsedMillis == null && !ringing) null else this
 
     fun startIceBath(now: Long, seconds: Int = ICE_BATH_SECONDS): Timer =
-        if (phase == Phase.COOK && endAtMillis == null) {
+        if (phase == Phase.COOK && endAtElapsedMillis == null) {
             Timer(preset, Phase.ICE_BATH, now + seconds * 1000L, totalSeconds = seconds)
         } else {
             this
@@ -41,4 +41,16 @@ data class Timer(
         fun cook(preset: Preset, now: Long, seconds: Int = preset.seconds): Timer =
             Timer(preset, Phase.COOK, now + seconds * 1000L, totalSeconds = seconds)
     }
+}
+
+internal fun restoreElapsedDeadline(
+    savedElapsedMillis: Long?,
+    savedWallMillis: Long?,
+    sameBoot: Boolean,
+    elapsedNow: Long,
+    wallNow: Long,
+    totalSeconds: Int,
+): Long? {
+    if (sameBoot && savedElapsedMillis != null) return savedElapsedMillis
+    return savedWallMillis?.let { elapsedNow + (it - wallNow).coerceIn(0L, totalSeconds * 1000L) }
 }

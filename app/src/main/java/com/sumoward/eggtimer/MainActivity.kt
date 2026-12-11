@@ -5,7 +5,9 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,9 +80,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         TimerDurationOverride.read(intent)
+        updateAlarmWindow()
         enableEdgeToEdge()
         setContent {
             val timer by store.timer.collectAsStateWithLifecycle()
+            LaunchedEffect(timer?.ringing) { updateAlarmWindow() }
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkKitchenColors else lightKitchenColors) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     TimerScreen(
@@ -104,6 +109,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         TimerDurationOverride.read(intent)
+        updateAlarmWindow()
     }
 
     override fun onResume() {
@@ -117,10 +123,25 @@ class MainActivity : ComponentActivity() {
             !getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     }
 
+    private fun updateAlarmWindow() {
+        val showAlarm = intent.getBooleanExtra(EXTRA_SHOW_ALARM, false) && store.timer.value?.ringing == true
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(showAlarm)
+            setTurnScreenOn(showAlarm)
+        } else {
+            val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (showAlarm) window.addFlags(flags) else window.clearFlags(flags)
+        }
+    }
+
     private fun openNotificationSettings() {
         startActivity(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
         )
+    }
+
+    companion object {
+        internal const val EXTRA_SHOW_ALARM = "show_alarm"
     }
 }
 
@@ -208,7 +229,7 @@ private fun TimerScreen(
                     }
                     Instruction(R.string.recipe_title, R.string.recipe)
                 }
-                timer.endAtMillis != null -> {
+                timer.endAtElapsedMillis != null -> {
                     OutlinedButton(onClick = cancel, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.cancel_timer))
                     }
@@ -306,13 +327,13 @@ private fun PresetChip(choice: Preset, selected: Boolean, onClick: () -> Unit, m
 
 @Composable
 private fun Countdown(timer: Timer?, preset: Preset) {
-    var now by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(timer?.endAtMillis) {
-        now = System.currentTimeMillis()
-        while (timer?.endAtMillis != null && timer.millisLeft(now) > 0) {
+    var now by remember(timer?.endAtElapsedMillis) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(timer?.endAtElapsedMillis) {
+        now = SystemClock.elapsedRealtime()
+        while (timer?.endAtElapsedMillis != null && timer.millisLeft(now) > 0) {
             val left = timer.millisLeft(now)
             delay((left % 1000L).takeIf { it > 0 } ?: 1000L)
-            now = System.currentTimeMillis()
+            now = SystemClock.elapsedRealtime()
         }
     }
     val total = timer?.totalSeconds ?: preset.seconds
@@ -376,6 +397,6 @@ private fun Preset.label(): Int = when (this) {
 }
 
 private fun Timer.title(): Int = when (phase) {
-    Phase.COOK -> if (endAtMillis == null) R.string.cook_done else R.string.cooking
-    Phase.ICE_BATH -> if (endAtMillis == null) R.string.cool_done else R.string.cooling
+    Phase.COOK -> if (endAtElapsedMillis == null) R.string.cook_done else R.string.cooking
+    Phase.ICE_BATH -> if (endAtElapsedMillis == null) R.string.cool_done else R.string.cooling
 }

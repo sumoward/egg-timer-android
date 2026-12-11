@@ -10,7 +10,9 @@ A Kotlin and Jetpack Compose timer for large, fridge-cold eggs. Lower the eggs i
 
 When cooking finishes, transfer the eggs to ice water and tap **Start 2-min ice bath**. Only one timer can run at a time. The alarm repeats at the end of each phase until you stop it or advance to the ice bath. Stopping the bell leaves the completion message visible until you move on.
 
-Allow notifications when the app asks so you can see the timer and stop the alarm from the notification shade. The timer runs with the app in the background or the screen off, and uses Android's alarm volume. Force-stopping the app or restarting the phone interrupts the alert; reopen the app to restore the saved timer.
+Allow notifications when the app asks so you can see the timer and stop the alarm from the notification shade. The timer runs in the background and uses Android's alarm volume. If full-screen alerts are allowed in Android settings, completion can wake the display; otherwise use the alarm notification or open the app.
+
+Timers ignore clock adjustments while Android stays on. After a restart, the app restores the countdown or rings for an elapsed timer once Android finishes booting and the device is first unlocked. If you force-stop the app, reopen it to restore the saved timer.
 
 ## Build and install
 

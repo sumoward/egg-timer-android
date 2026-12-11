@@ -26,7 +26,7 @@ class TimerTest {
         val finished = cooking.finishIfDue(end)
         assertEquals(finished, cooking.finishIfDue(end + 5_000))
         assertEquals(0L, finished.millisLeft(end))
-        assertNull(finished.endAtMillis)
+        assertNull(finished.endAtElapsedMillis)
         assertTrue(finished.ringing)
     }
 
@@ -48,7 +48,7 @@ class TimerTest {
         val finished = Timer.cook(Preset.SOFT, now).finishIfDue(now + 360_000L)
         val acknowledged = finished.stopAlarm()
 
-        assertNull(acknowledged.endAtMillis)
+        assertNull(acknowledged.endAtElapsedMillis)
         assertFalse(acknowledged.ringing)
         assertEquals(Phase.COOK, acknowledged.phase)
         assertEquals(acknowledged, acknowledged.finishIfDue(now + 500_000L))
@@ -62,6 +62,19 @@ class TimerTest {
         assertEquals(cooking, cooking.dismissCompletion())
         assertEquals(finished, finished.dismissCompletion())
         assertNull(finished.stopAlarm().dismissCompletion())
+    }
+
+    @Test
+    fun sameBootRestoreIgnoresClockChanges() {
+        assertEquals(5_000L, restoreElapsedDeadline(5_000L, 15_000L, true, 2_000L, 900_000L, 360))
+        assertEquals(5_000L, restoreElapsedDeadline(5_000L, 15_000L, true, 2_000L, 100L, 360))
+    }
+
+    @Test
+    fun rebootRestoresRemainingTimeOrCompletesAnOverdueTimer() {
+        assertEquals(4_000L, restoreElapsedDeadline(5_000L, 15_000L, false, 2_000L, 13_000L, 360))
+        val overdue = restoreElapsedDeadline(5_000L, 15_000L, false, 2_000L, 16_000L, 360)
+        assertTrue(Timer(Preset.SOFT, Phase.COOK, overdue).finishIfDue(2_000L).ringing)
     }
 
     @Test

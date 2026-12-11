@@ -1,25 +1,36 @@
 package com.sumoward.eggtimer
 
 import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal class TimerStore private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("timer", Context.MODE_PRIVATE)
+    private val bootCount = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
     private val current = MutableStateFlow(
         prefs.getString("preset", null)?.let { preset ->
             val doneness = Preset.valueOf(preset)
             val phase = Phase.valueOf(prefs.getString("phase", Phase.COOK.name)!!)
+            val totalSeconds = prefs.getInt(
+                "totalSeconds",
+                if (phase == Phase.ICE_BATH) Timer.ICE_BATH_SECONDS else doneness.seconds,
+            )
             Timer(
                 preset = doneness,
                 phase = phase,
-                endAtMillis = prefs.getLong("end", 0L).takeIf { it != 0L },
-                ringing = prefs.getBoolean("ringing", false),
-                totalSeconds = prefs.getInt(
-                    "totalSeconds",
-                    if (phase == Phase.ICE_BATH) Timer.ICE_BATH_SECONDS else doneness.seconds,
+                endAtElapsedMillis = restoreElapsedDeadline(
+                    savedElapsedMillis = prefs.getLong("elapsedEnd", -1L).takeIf { it >= 0L },
+                    savedWallMillis = prefs.getLong("end", 0L).takeIf { it != 0L },
+                    sameBoot = bootCount >= 0 && bootCount == prefs.getInt("bootCount", -1),
+                    elapsedNow = SystemClock.elapsedRealtime(),
+                    wallNow = System.currentTimeMillis(),
+                    totalSeconds = totalSeconds,
                 ),
+                ringing = prefs.getBoolean("ringing", false),
+                totalSeconds = totalSeconds,
             )
         },
     )
@@ -27,14 +38,17 @@ internal class TimerStore private constructor(context: Context) {
     val timer = current.asStateFlow()
 
     fun save(timer: Timer?) {
-        if (timer == current.value) return
         val editor = prefs.edit()
         if (timer == null) {
             editor.clear()
         } else {
             editor.putString("preset", timer.preset.name)
                 .putString("phase", timer.phase.name)
-                .putLong("end", timer.endAtMillis ?: 0L)
+                .putLong("elapsedEnd", timer.endAtElapsedMillis ?: -1L)
+                .putLong("end", timer.endAtElapsedMillis?.let {
+                    System.currentTimeMillis() + it - SystemClock.elapsedRealtime()
+                } ?: 0L)
+                .putInt("bootCount", bootCount)
                 .putBoolean("ringing", timer.ringing)
                 .putInt("totalSeconds", timer.totalSeconds)
         }
