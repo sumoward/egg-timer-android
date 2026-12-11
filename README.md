@@ -1,0 +1,26 @@
+# Egg Timer for Android
+
+A Kotlin and Jetpack Compose timer for large, fridge-cold eggs. Lower the eggs into already-boiling water, start the timer as they go in, and keep a gentle boil.
+
+| Doneness | Cook time |
+| --- | --- |
+| Soft | 6 minutes |
+| Medium | 8 minutes |
+| Hard | 11 minutes |
+
+When cooking finishes, transfer the eggs to ice water and tap **Start 2-min ice bath**. Only one timer can run at a time. The alarm repeats at the end of each phase until you stop it or advance to the ice bath. Stopping the bell leaves the completion message visible until you move on.
+
+Allow notifications when the app asks so you can see the timer and stop the alarm from the notification shade. The timer runs with the app in the background or the screen off, and uses Android's alarm volume. Force-stopping the app or restarting the phone interrupts the alert; reopen the app to restore the saved timer.
+
+## Build and install
+
+Requires JDK 17, Android SDK Platform 35, and SDK Build Tools 34.0.0. Set `ANDROID_HOME` to your SDK installation or open the project in Android Studio.
+
+```sh
+./gradlew --init-script .github/maven-central-mirror.init.gradle testDebugUnitTest assembleDebug lint
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+You can also copy `app-debug.apk` to an Android device running Android 8.0 (API 26) or later and open it. If Android prompts you, allow that file-opening app to install unknown apps.
+
+The three-note bell comes from [Egg Timer for Chrome](https://github.com/sumoward/egg-timer-chrome), under the [MIT license](app/src/main/assets/chrome-alarm-license.txt).

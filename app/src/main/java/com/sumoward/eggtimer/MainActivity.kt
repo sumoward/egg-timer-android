@@ -1,0 +1,315 @@
+package com.sumoward.eggtimer
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    private val store by lazy { TimerStore.get(this) }
+    private var notificationsEnabled by mutableStateOf(true)
+    private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        refreshNotificationStatus()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val timer by store.timer.collectAsStateWithLifecycle()
+            MaterialTheme(colorScheme = kitchenColors) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    TimerScreen(
+                        timer = timer,
+                        notificationsEnabled = notificationsEnabled,
+                        openNotificationSettings = ::openNotificationSettings,
+                        startCook = { TimerService.startCook(this, it) },
+                        startIceBath = { TimerService.startIceBath(this) },
+                        cancel = { TimerService.cancel(this) },
+                        stopAlarm = { TimerService.stopAlarm(this) },
+                        cookAnother = { TimerService.cookAnother(this) },
+                    )
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply()
+            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        TimerService.restore(this)
+        refreshNotificationStatus()
+    }
+
+    private fun refreshNotificationStatus() {
+        notificationsEnabled = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    }
+
+    private fun openNotificationSettings() {
+        startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+        )
+    }
+}
+
+private val kitchenColors = lightColorScheme(
+    primary = Color(0xFF845000),
+    onPrimary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFFFDF9E),
+    onSecondaryContainer = Color(0xFF322008),
+    background = Color(0xFFFFF9ED),
+    onBackground = Color(0xFF2D2117),
+    surface = Color(0xFFFFFCF6),
+    onSurface = Color(0xFF2D2117),
+    surfaceVariant = Color(0xFFF5E9D7),
+    onSurfaceVariant = Color(0xFF5E4B36),
+    outline = Color(0xFF8A7359),
+)
+
+@Composable
+private fun TimerScreen(
+    timer: Timer?,
+    notificationsEnabled: Boolean,
+    openNotificationSettings: () -> Unit,
+    startCook: (Preset) -> Unit,
+    startIceBath: () -> Unit,
+    cancel: () -> Unit,
+    stopAlarm: () -> Unit,
+    cookAnother: () -> Unit,
+) {
+    var preset by rememberSaveable { mutableStateOf(timer?.preset ?: Preset.SOFT) }
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Image(painterResource(R.drawable.ic_launcher), null, Modifier.size(44.dp))
+                Column {
+                    Text(
+                        stringResource(R.string.kicker),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        letterSpacing = 1.8.sp,
+                    )
+                    Text(
+                        stringResource(R.string.app_name),
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            if (timer == null) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.choose_doneness), style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Preset.entries.forEach { choice ->
+                            FilterChip(
+                                modifier = Modifier.weight(1f),
+                                selected = choice == preset,
+                                onClick = { preset = choice },
+                                label = {
+                                    Column(Modifier.padding(vertical = 7.dp)) {
+                                        Text(
+                                            stringResource(choice.label()),
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            stringResource(R.string.minutes, choice.seconds / 60),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Countdown(timer, preset)
+            when {
+                timer == null -> {
+                    Button(onClick = { startCook(preset) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.start_cooking))
+                    }
+                    Instruction(R.string.recipe_title, R.string.recipe)
+                }
+                timer.endAtMillis != null -> {
+                    OutlinedButton(onClick = cancel, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.cancel_timer))
+                    }
+                    Instruction(
+                        timer.title(),
+                        if (timer.phase == Phase.COOK) R.string.cooking_instructions else R.string.cooling_instructions,
+                    )
+                }
+                else -> {
+                    Instruction(
+                        timer.title(),
+                        if (timer.phase == Phase.COOK) R.string.cook_done_instructions else R.string.cool_done_instructions,
+                        live = true,
+                    )
+                    if (timer.ringing) {
+                        Button(onClick = stopAlarm, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.stop_alarm))
+                        }
+                    }
+                    if (timer.phase == Phase.COOK) {
+                        OutlinedButton(onClick = startIceBath, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.start_ice_bath))
+                        }
+                    } else if (!timer.ringing) {
+                        Button(onClick = cookAnother, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.cook_another))
+                        }
+                    }
+                }
+            }
+            if (!notificationsEnabled) {
+                Text(stringResource(R.string.notifications_disabled), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = openNotificationSettings) {
+                    Text(stringResource(R.string.notification_settings))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Countdown(timer: Timer?, preset: Preset) {
+    var now by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(timer?.endAtMillis) {
+        now = System.currentTimeMillis()
+        while (timer?.endAtMillis != null && timer.millisLeft(now) > 0) {
+            val left = timer.millisLeft(now)
+            delay((left % 1000L).takeIf { it > 0 } ?: 1000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    val total = timer?.totalSeconds ?: preset.seconds
+    val left = timer?.millisLeft(now) ?: total * 1000L
+    val seconds = ((left + 999L) / 1000L).toInt()
+    val time = stringResource(R.string.countdown_display, seconds / 60, seconds % 60)
+    val spokenTime = stringResource(R.string.countdown_accessible, seconds / 60, seconds % 60)
+    val label = stringResource(timer?.title() ?: R.string.ready_to_cook)
+    Box(Modifier.size(216.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            progress = { (left / (total * 1000f)).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxSize(),
+            strokeWidth = 10.dp,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 20.dp)) {
+            Text(
+                text = time,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = spokenTime },
+                style = MaterialTheme.typography.displayMedium,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                label,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Instruction(title: Int, text: Int, live: Boolean = false) {
+    Card(
+        modifier = Modifier.fillMaxWidth().semantics {
+            if (live) liveRegion = LiveRegionMode.Polite
+        },
+        colors = CardDefaults.cardColors(
+            containerColor = if (live) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+private fun Preset.label(): Int = when (this) {
+    Preset.SOFT -> R.string.soft
+    Preset.MEDIUM -> R.string.medium
+    Preset.HARD -> R.string.hard
+}
+
+private fun Timer.title(): Int = when (phase) {
+    Phase.COOK -> if (endAtMillis == null) R.string.cook_done else R.string.cooking
+    Phase.ICE_BATH -> if (endAtMillis == null) R.string.cool_done else R.string.cooling
+}

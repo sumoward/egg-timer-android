@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">Egg Timer</string>
+    <string name="kicker">THE KITCHEN TIMER</string>
+    <string name="choose_doneness">Choose your doneness</string>
+    <string name="soft">Soft</string>
+    <string name="medium">Medium</string>
+    <string name="hard">Hard</string>
+    <string name="minutes">%1$d min</string>
+    <string name="ready_to_cook">Ready to cook</string>
+    <string name="recipe_title">For best results</string>
+    <string name="recipe">Lower large, fridge-cold eggs into boiling water. Start the timer as the eggs go in and keep the water at a gentle boil.</string>
+    <string name="start_cooking">Start cooking</string>
+    <string name="start_ice_bath">Start 2-min ice bath</string>
+    <string name="cancel_timer">Cancel timer</string>
+    <string name="stop_alarm">Stop alarm</string>
+    <string name="cook_another">Cook another</string>
+    <string name="cook_done">Cooking complete</string>
+    <string name="cool_done">Ice bath complete</string>
+    <string name="cooking">On the boil</string>
+    <string name="cooling">In the ice bath</string>
+    <string name="cook_done_instructions">Move the eggs into ice water, then start the ice bath timer.</string>
+    <string name="cool_done_instructions">Take the eggs out of the ice water and enjoy.</string>
+    <string name="cooking_instructions">Keep the water at a gentle boil until the timer rings.</string>
+    <string name="cooling_instructions">Leave the eggs in ice water until the timer rings.</string>
+    <string name="countdown_channel">Running timer</string>
+    <string name="done_channel">Timer finished</string>
+    <string name="notifications_disabled">Notifications are off. Enable them to see the timer alert and stop the alarm outside the app.</string>
+    <string name="notification_settings">Notification settings</string>
+    <string name="countdown_display">%1$d:%2$02d</string>
+    <string name="countdown_accessible">%1$d min, %2$d sec</string>
+</resources>
