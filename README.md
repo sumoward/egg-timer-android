@@ -16,6 +16,10 @@ Allow notifications when the app asks so you can see the timer and stop the alar
 
 Timers ignore clock adjustments while Android stays on. After a restart, the app restores the countdown or rings for an elapsed timer once Android finishes booting and the device is first unlocked. If you force-stop the app, reopen it to restore the saved timer.
 
+## Known limitations
+
+Sustained alarm sound has not been confirmed on a physical device. On Android emulators, the alarm can go quiet before you tap **Stop alarm**. The stock Android Clock timer showed the same behavior on the same emulators, so we treat this as an emulator audio artifact.
+
 ## Build and install
 
 Requires JDK 17, Android SDK Platform 35, and SDK Build Tools 34.0.0. Set `ANDROID_HOME` to your SDK installation or open the project in Android Studio.
