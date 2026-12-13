@@ -35,4 +35,12 @@
     <string name="notification_settings">Notification settings</string>
     <string name="countdown_display">%1$d:%2$02d</string>
     <string name="countdown_accessible">%1$d min, %2$d sec</string>
+    <string name="recipes_title">Boiled egg recipes</string>
+    <string name="recipes_close">Close</string>
+    <string name="recipes_start_here">Start here</string>
+    <string name="recipes_link_soft">Ideas for soft eggs →</string>
+    <string name="recipes_link_medium">Ideas for medium eggs →</string>
+    <string name="recipes_link_hard">Ideas for hard eggs →</string>
+    <string name="recipes_need">Need: %1$s</string>
+    <string name="recipes_make_it">Make it: %1$s</string>
 </resources>
