@@ -481,10 +481,12 @@ private fun RecipesDialog(
                         )
                     }
                 }
+                val listScroll = rememberScrollState()
+                LaunchedEffect(selected) { listScroll.scrollTo(0) }
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(listScroll),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     recipesFor(selected).forEach { recipe ->
