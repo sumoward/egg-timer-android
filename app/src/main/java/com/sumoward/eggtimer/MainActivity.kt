@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -64,6 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 
@@ -189,6 +193,9 @@ private fun TimerScreen(
     dismissCompletion: () -> Unit,
 ) {
     var preset by rememberSaveable { mutableStateOf(timer?.preset ?: Preset.SOFT) }
+    var showRecipes by rememberSaveable { mutableStateOf(false) }
+    var recipePreset by rememberSaveable { mutableStateOf(preset) }
+    val activePreset = timer?.preset ?: preset
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 20.dp),
@@ -275,6 +282,14 @@ private fun TimerScreen(
                     }
                 }
             }
+            TextButton(
+                onClick = {
+                    recipePreset = activePreset
+                    showRecipes = true
+                },
+            ) {
+                Text(stringResource(activePreset.recipeLinkLabel()))
+            }
             if (showNotificationWarning) {
                 Text(stringResource(R.string.notifications_disabled), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = openNotificationSettings) {
@@ -282,6 +297,13 @@ private fun TimerScreen(
                 }
             }
         }
+    }
+    if (showRecipes) {
+        RecipesDialog(
+            selected = recipePreset,
+            onSelect = { recipePreset = it },
+            onDismiss = { showRecipes = false },
+        )
     }
 }
 
@@ -400,10 +422,131 @@ private fun Instruction(title: Int, text: Int, live: Boolean = false) {
     }
 }
 
+@Composable
+private fun RecipesDialog(
+    selected: Preset,
+    onSelect: (Preset) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .widthIn(max = 480.dp)
+                .heightIn(max = 640.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.background,
+            tonalElevation = 4.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.recipes_title),
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.recipes_close))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Preset.entries.forEach { choice ->
+                        FilterChip(
+                            modifier = Modifier.weight(1f),
+                            selected = selected == choice,
+                            onClick = { onSelect(choice) },
+                            label = {
+                                Text(
+                                    stringResource(choice.label()),
+                                    maxLines = 1,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            },
+                        )
+                    }
+                }
+                val listScroll = rememberScrollState()
+                LaunchedEffect(selected) { listScroll.scrollTo(0) }
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(listScroll),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    recipesFor(selected).forEach { recipe ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (recipe.featured) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (recipe.featured) {
+                                    Text(
+                                        stringResource(R.string.recipes_start_here),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Text(
+                                    recipe.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontFamily = FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(recipe.summary, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    stringResource(R.string.recipes_need, recipe.ingredients),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    stringResource(R.string.recipes_make_it, recipe.steps),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun Preset.label(): Int = when (this) {
     Preset.SOFT -> R.string.soft
     Preset.MEDIUM -> R.string.medium
     Preset.HARD -> R.string.hard
+}
+
+private fun Preset.recipeLinkLabel(): Int = when (this) {
+    Preset.SOFT -> R.string.recipes_link_soft
+    Preset.MEDIUM -> R.string.recipes_link_medium
+    Preset.HARD -> R.string.recipes_link_hard
 }
 
 internal fun Timer.title(): Int = when {
