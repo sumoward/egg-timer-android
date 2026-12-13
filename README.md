@@ -1,5 +1,8 @@
 # Egg Timer for Android
 
+[![Android CI](https://github.com/sumoward/egg-timer-android/actions/workflows/android.yml/badge.svg)](https://github.com/sumoward/egg-timer-android/actions/workflows/android.yml)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF.svg)](app/build.gradle.kts)
+
 A Kotlin and Jetpack Compose timer for large, fridge-cold eggs. Lower the eggs into already-boiling water, start the timer as they go in, and keep a gentle boil.
 
 | Doneness | Cook time |
