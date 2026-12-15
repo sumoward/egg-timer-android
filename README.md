@@ -49,3 +49,11 @@ adb shell am start --activity-single-top -n com.sumoward.eggtimer/.MainActivity 
 ```
 
 The three-note bell comes from [Egg Timer for Chrome](https://github.com/sumoward/egg-timer-chrome), under the [MIT license](app/src/main/assets/chrome-alarm-license.txt).
+
+## Documentation
+
+- [Wiki](https://github.com/sumoward/egg-timer-android/wiki) — project notes and AI lessons learned.
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- Licence: MIT — see [`LICENSE`](LICENSE).
