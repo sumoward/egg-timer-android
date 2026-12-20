@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.sumoward.eggtimer"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sumoward.eggtimer"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
     }

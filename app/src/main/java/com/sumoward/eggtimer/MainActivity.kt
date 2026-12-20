@@ -2,12 +2,15 @@ package com.sumoward.eggtimer
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -95,6 +98,7 @@ class MainActivity : ComponentActivity() {
                         timer = timer,
                         showNotificationWarning = showNotificationWarning,
                         openNotificationSettings = ::openNotificationSettings,
+                        openPrivacyPolicy = ::openPrivacyPolicy,
                         startCook = { TimerService.startCook(this, it) },
                         startIceBath = { TimerService.startIceBath(this) },
                         pause = { TimerService.pause(this) },
@@ -146,6 +150,14 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun openPrivacyPolicy() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://sumoward.github.io/egg-timer-site/privacy.html")))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.privacy_browser_unavailable, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     companion object {
         internal const val EXTRA_SHOW_ALARM = "show_alarm"
     }
@@ -184,6 +196,7 @@ private fun TimerScreen(
     timer: Timer?,
     showNotificationWarning: Boolean,
     openNotificationSettings: () -> Unit,
+    openPrivacyPolicy: () -> Unit,
     startCook: (Preset) -> Unit,
     startIceBath: () -> Unit,
     pause: () -> Unit,
@@ -295,6 +308,9 @@ private fun TimerScreen(
                 TextButton(onClick = openNotificationSettings) {
                     Text(stringResource(R.string.notification_settings))
                 }
+            }
+            TextButton(onClick = openPrivacyPolicy) {
+                Text(stringResource(R.string.privacy))
             }
         }
     }

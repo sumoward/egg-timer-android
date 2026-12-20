@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">Egg Timer</string>
+    <string name="privacy">Privacy</string>
+    <string name="privacy_browser_unavailable">No browser is installed.</string>
     <string name="kicker">THE KITCHEN TIMER</string>
     <string name="choose_doneness">Choose your doneness</string>
     <string name="soft">Soft</string>
