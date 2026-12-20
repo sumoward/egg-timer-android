@@ -25,7 +25,7 @@ Sustained alarm sound has not been confirmed on a physical device. On Android em
 
 ## Build and install
 
-Requires JDK 17, Android SDK Platform 35, and SDK Build Tools 34.0.0. Set `ANDROID_HOME` to your SDK installation or open the project in Android Studio.
+Requires JDK 17, Android SDK Platform 36, and SDK Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK installation or open the project in Android Studio.
 
 ```sh
 ./gradlew --init-script .github/maven-central-mirror.init.gradle testDebugUnitTest assembleDebug lint

@@ -18,8 +18,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v5
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
       - name: Build debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew --init-script .github/maven-central-mirror.init.gradle assembleDebug
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

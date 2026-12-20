@@ -2,7 +2,7 @@ name: Android checks
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 permissions:
@@ -29,7 +29,7 @@ jobs:
           unzip -q "$archive" -d "$sdk"
           sdkmanager="$sdk/cmdline-tools/bin/sdkmanager"
           "$sdkmanager" --sdk_root="$sdk" --licenses < <(yes)
-          "$sdkmanager" --sdk_root="$sdk" "platforms;android-35" "build-tools;34.0.0"
+          "$sdkmanager" --sdk_root="$sdk" "platforms;android-36" "build-tools;35.0.0"
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
       - name: Run unit tests, build, and lint
-        run: ./gradlew --no-daemon --init-script .github/maven-central-mirror.init.gradle testDebugUnitTest assembleDebug lint
+        run: ./gradlew --no-daemon --init-script .github/maven-central-mirror.init.gradle testDebugUnitTest assembleDebug bundleRelease lint
